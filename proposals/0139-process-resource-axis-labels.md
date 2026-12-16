@@ -44,11 +44,11 @@ A short-term workaround was merged in [nf-core/tools#4264](https://github.com/nf
 
 Three orthogonal axes. A process picks at most one label per axis:
 
-| Axis   | Labels (low to high)                                                                                 |
-| ------ | ---------------------------------------------------------------------------------------------------- |
-| CPU    | `process_cpus_single`, `process_cpus_low`, `process_cpus_medium`, `process_cpus_high`                |
-| Memory | `process_mem_xlow`, `process_mem_low`, `process_mem_medium`, `process_mem_high`, `process_mem_xhigh` |
-| Time   | `process_time_short`, `process_time_medium`, `process_time_long`                                     |
+| Axis   | Labels (low to high)                                                                                                       |
+| ------ | -------------------------------------------------------------------------------------------------------------------------- |
+| CPU    | `process_cpus_single`, `process_cpus_low`, `process_cpus_medium`, `process_cpus_high`                                      |
+| Memory | `process_mem_xlow`, `process_mem_low`, `process_mem_medium`, `process_mem_high`, `process_mem_xhigh`, `process_mem_xxhigh` |
+| Time   | `process_time_short`, `process_time_medium`, `process_time_long`                                                           |
 
 A process with no labels still gets the per-process defaults defined at the top of `base.config` (currently `1 cpu`, `6 GB`, `4 h`). The labels override one axis each.
 
@@ -67,14 +67,14 @@ withLabel:process_mem_low      { memory = { 4.GB  * task.attempt } }
 withLabel:process_mem_medium   { memory = { 12.GB * task.attempt } }
 withLabel:process_mem_high     { memory = { 36.GB * task.attempt } }
 withLabel:process_mem_xhigh    { memory = { 72.GB * task.attempt } }
-withLabel:process_high_memory  { memory = { 200.GB * task.attempt } }
+withLabel:process_mem_xxhigh   { memory = { 200.GB * task.attempt } }
 
 withLabel:process_time_short   { time   = { 1.h   * task.attempt } }
 withLabel:process_time_medium  { time   = { 8.h   * task.attempt } }
 withLabel:process_time_long    { time   = { 20.h  * task.attempt } }
 ```
 
-The exact tier values are open to refinement, but the shape (4 CPU tiers, 5 memory tiers, 3 time tiers) is the contract this RFC asks the community to agree on.
+The exact tier values are open to refinement, but the shape (4 CPU tiers, 6 memory tiers, 3 time tiers) is the contract this RFC asks the community to agree on.
 
 ## Semantics
 
@@ -95,7 +95,7 @@ The exact tier values are open to refinement, but the shape (4 CPU tiers, 5 memo
 The current single "resource label" prompt is replaced with three prompts:
 
 1. CPU axis: `single` / `low` / `medium` / `high` (default `single`)
-2. Memory axis: `xlow` / `low` / `medium` / `high` / `xhigh` (default `low`)
+2. Memory axis: `xlow` / `low` / `medium` / `high` / `xhigh` / `xxhigh` (default `low`)
 3. Time axis: `short` / `medium` / `long` (default `short`)
 
 Each prompt accepts an empty answer to leave that axis unlabelled. The generated module `main.nf` emits `label 'process_cpus_x'` etc. for the chosen tiers.
@@ -108,7 +108,7 @@ Phased rollout coordinated across three repos:
 2. **nf-core/modules**: a bulk PR (or a series of grouped PRs) replaces each module's bundled label with the equivalent axis combination. The mapping table below is the default; per-module judgment calls override it.
 3. **nf-core/configs**: institutional configs that override `withLabel: process_*` get matching `withLabel: process_cpus_*` etc. overrides via a bulk PR per config. The script that produces these is part of the implementation deliverable.
 4. **nf-core pipelines**: pipeline maintainers migrate their local modules at their own pace, but pipeline-template syncs land the new labels in `base.config` so new pipelines start on the new scheme by default.
-5. **Deprecation window**: bundled labels (other than `process_high_memory`) remain functional but emit a lint warning for two minor template releases. After that they are removed from `base.config` and become an unrecognised-label lint error.
+5. **Deprecation window**: bundled labels remain functional but emit a lint warning for two minor template releases. After that they are removed from `base.config` and become an unrecognised-label lint error.
 
 ### Default mapping (legacy -> axis)
 
@@ -119,10 +119,10 @@ Phased rollout coordinated across three repos:
 | `process_medium`      | `process_cpus_medium` | `process_mem_high`   | `process_time_medium` |
 | `process_high`        | `process_cpus_high`   | `process_mem_xhigh`  | `process_time_long`   |
 | `process_long`        | (unchanged)           | (unchanged)          | `process_time_long`   |
-| `process_high_memory` | (unchanged)           | (kept, niche)        | (unchanged)           |
+| `process_high_memory` | (unchanged)           | `process_mem_xxhigh` | (unchanged)           |
 | `process_low_memory`  | (unchanged)           | `process_mem_xlow`   | (unchanged)           |
 
-Each legacy memory value maps to a tier of the same size, except `process_single` (6 GB, which is the `base.config` baseline and needs no label) and `process_high_memory` (200 GB). `process_high_memory` is not deprecated: it stays as a niche label above `process_mem_xhigh` until a further memory tier is warranted. Note that `process_mem_high` is 36 GB, whereas `process_high` carries 72 GB, so `process_high` maps to `process_mem_xhigh`. Module maintainers should review the mapping during migration rather than mechanically applying it.
+Each legacy memory value maps to a tier of the same size, except `process_single` (6 GB), which is the `base.config` baseline and needs no label. Note that `process_mem_high` is 36 GB, whereas `process_high` carries 72 GB, so `process_high` maps to `process_mem_xhigh`. Module maintainers should review the mapping during migration rather than mechanically applying it.
 
 ## Documentation
 
