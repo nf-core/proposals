@@ -24,7 +24,7 @@ The current label set was designed to be simple and to "just work" out of the bo
 - Pipelines have already worked around this by inventing ad-hoc labels (`process_high_cpu` in nf-core/genomeassembler) or by stacking existing labels in undocumented ways (`process_medium` + `process_high_memory` on NanoComp in nf-core/scnanoseq). Without a community-wide convention this creep will continue and diverge across pipelines.
 - Stacking labels does work, but precedence is controlled by the order in which `withLabel:` blocks appear in `base.config`, not by the order labels are declared on the process. This is not obvious and is not documented as the recommended pattern.
 
-A short-term workaround was merged in [nf-core/tools#4264](https://github.com/nf-core/tools/pull/4264) (a single new `process_low_memory` label) so the rnaseq pipeline could ship Trim Galore v2.0 immediately. This RFC covers the larger structural change agreed in the Slack discussion and prototyped in [nf-core/tools#4265](https://github.com/nf-core/tools/pull/4265).
+A short-term workaround was merged in [nf-core/tools#4264](https://github.com/nf-core/tools/pull/4264) (a single new `process_low_memory` label) so the rnaseq pipeline could ship Trim Galore v2.0 immediately. [nf-core/modules#12978](https://github.com/nf-core/modules/pull/12978) later dropped it from Trim Galore, since 1 GB OOM-killed paired-end runs, leaving the module on `process_medium` (36 GB) for a tool that needs a few GB. This RFC covers the larger structural change agreed in the Slack discussion and prototyped in [nf-core/tools#4265](https://github.com/nf-core/tools/pull/4265).
 
 # Goals
 
@@ -44,11 +44,11 @@ A short-term workaround was merged in [nf-core/tools#4264](https://github.com/nf
 
 Three orthogonal axes. A process picks at most one label per axis:
 
-| Axis   | Labels (low to high)                                                                            |
-| ------ | ----------------------------------------------------------------------------------------------- |
-| CPU    | `process_cpus_single`, `process_cpus_low`, `process_cpus_medium`, `process_cpus_high`           |
-| Memory | `process_mem_low`, `process_mem_medium`, `process_mem_high`                                     |
-| Time   | `process_time_short`, `process_time_medium`, `process_time_long`                                |
+| Axis   | Labels (low to high)                                                                                 |
+| ------ | ---------------------------------------------------------------------------------------------------- |
+| CPU    | `process_cpus_single`, `process_cpus_low`, `process_cpus_medium`, `process_cpus_high`                |
+| Memory | `process_mem_xlow`, `process_mem_low`, `process_mem_medium`, `process_mem_high`, `process_mem_xhigh` |
+| Time   | `process_time_short`, `process_time_medium`, `process_time_long`                                     |
 
 A process with no labels still gets the per-process defaults defined at the top of `base.config` (currently `1 cpu`, `6 GB`, `4 h`). The labels override one axis each.
 
@@ -62,16 +62,18 @@ withLabel:process_cpus_low     { cpus   = { 2     * task.attempt } }
 withLabel:process_cpus_medium  { cpus   = { 6     * task.attempt } }
 withLabel:process_cpus_high    { cpus   = { 12    * task.attempt } }
 
-withLabel:process_mem_low      { memory = { 1.GB  * task.attempt } }
+withLabel:process_mem_xlow     { memory = { 1.GB  * task.attempt } }
+withLabel:process_mem_low      { memory = { 4.GB  * task.attempt } }
 withLabel:process_mem_medium   { memory = { 12.GB * task.attempt } }
-withLabel:process_mem_high     { memory = { 72.GB * task.attempt } }
+withLabel:process_mem_high     { memory = { 36.GB * task.attempt } }
+withLabel:process_mem_xhigh    { memory = { 72.GB * task.attempt } }
 
 withLabel:process_time_short   { time   = { 1.h   * task.attempt } }
 withLabel:process_time_medium  { time   = { 8.h   * task.attempt } }
 withLabel:process_time_long    { time   = { 20.h  * task.attempt } }
 ```
 
-The exact tier values are open to refinement, but the shape (4 CPU tiers, 3 memory tiers, 3 time tiers) is the contract this RFC asks the community to agree on.
+The exact tier values are open to refinement, but the shape (4 CPU tiers, 5 memory tiers, 3 time tiers) is the contract this RFC asks the community to agree on.
 
 ## Semantics
 
@@ -92,7 +94,7 @@ The exact tier values are open to refinement, but the shape (4 CPU tiers, 3 memo
 The current single "resource label" prompt is replaced with three prompts:
 
 1. CPU axis: `single` / `low` / `medium` / `high` (default `single`)
-2. Memory axis: `low` / `medium` / `high` (default `low`)
+2. Memory axis: `xlow` / `low` / `medium` / `high` / `xhigh` (default `low`)
 3. Time axis: `short` / `medium` / `long` (default `short`)
 
 Each prompt accepts an empty answer to leave that axis unlabelled. The generated module `main.nf` emits `label 'process_cpus_x'` etc. for the chosen tiers.
@@ -109,17 +111,17 @@ Phased rollout coordinated across three repos:
 
 ### Default mapping (legacy -> axis)
 
-| Legacy label          | CPU                  | Memory              | Time                  |
-| --------------------- | -------------------- | ------------------- | --------------------- |
-| `process_single`      | `process_cpus_single`| (baseline)          | (baseline)            |
-| `process_low`         | `process_cpus_low`   | `process_mem_medium`| (baseline)            |
-| `process_medium`      | `process_cpus_medium`| `process_mem_medium`| `process_time_medium` |
-| `process_high`        | `process_cpus_high`  | `process_mem_high`  | `process_time_long`   |
-| `process_long`        | (unchanged)          | (unchanged)         | `process_time_long`   |
-| `process_high_memory` | (unchanged)          | `process_mem_high`  | (unchanged)           |
-| `process_low_memory`  | (unchanged)          | `process_mem_low`   | (unchanged)           |
+| Legacy label          | CPU                   | Memory               | Time                  |
+| --------------------- | --------------------- | -------------------- | --------------------- |
+| `process_single`      | `process_cpus_single` | (baseline)           | (baseline)            |
+| `process_low`         | `process_cpus_low`    | `process_mem_medium` | (baseline)            |
+| `process_medium`      | `process_cpus_medium` | `process_mem_high`   | `process_time_medium` |
+| `process_high`        | `process_cpus_high`   | `process_mem_xhigh`  | `process_time_long`   |
+| `process_long`        | (unchanged)           | (unchanged)          | `process_time_long`   |
+| `process_high_memory` | (unchanged)           | `process_mem_xhigh`  | (unchanged)           |
+| `process_low_memory`  | (unchanged)           | `process_mem_xlow`   | (unchanged)           |
 
-Mapping `process_low` is the most opinionated call: the legacy value bundles 12 GB of memory which is closer to `process_mem_medium` than `process_mem_low`. Module maintainers should review the mapping during migration rather than mechanically applying it.
+Each legacy memory value maps to a tier of the same size, except `process_high_memory` (200 GB), which maps to `process_mem_xhigh` (72 GB). Module maintainers should review the mapping during migration rather than mechanically applying it.
 
 ## Documentation
 
