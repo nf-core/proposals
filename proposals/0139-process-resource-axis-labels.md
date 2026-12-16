@@ -67,6 +67,7 @@ withLabel:process_mem_low      { memory = { 4.GB  * task.attempt } }
 withLabel:process_mem_medium   { memory = { 12.GB * task.attempt } }
 withLabel:process_mem_high     { memory = { 36.GB * task.attempt } }
 withLabel:process_mem_xhigh    { memory = { 72.GB * task.attempt } }
+withLabel:process_high_memory  { memory = { 200.GB * task.attempt } }
 
 withLabel:process_time_short   { time   = { 1.h   * task.attempt } }
 withLabel:process_time_medium  { time   = { 8.h   * task.attempt } }
@@ -86,7 +87,7 @@ The exact tier values are open to refinement, but the shape (4 CPU tiers, 5 memo
 
 - nf-core/modules and pipeline-local module linting will accept labels matching the new axis pattern and the existing bundled labels.
 - A new lint warning (not error) fires when a module uses a deprecated bundled label, pointing to the migration guide.
-- A separate lint check verifies that a process declares **at most one** label per axis. Two CPU labels on the same process is a hard error.
+- A separate lint check verifies that a process declares **at most one** label per axis. Two CPU labels on the same process is reported as a warning.
 - Local (in-pipeline) modules are linted with the same rules as nf-core/modules. Pipelines may opt out per-process via the standard lint ignore mechanism; there is no blanket exemption for local modules.
 
 ## `nf-core modules create` dialogue
@@ -107,7 +108,7 @@ Phased rollout coordinated across three repos:
 2. **nf-core/modules**: a bulk PR (or a series of grouped PRs) replaces each module's bundled label with the equivalent axis combination. The mapping table below is the default; per-module judgment calls override it.
 3. **nf-core/configs**: institutional configs that override `withLabel: process_*` get matching `withLabel: process_cpus_*` etc. overrides via a bulk PR per config. The script that produces these is part of the implementation deliverable.
 4. **nf-core pipelines**: pipeline maintainers migrate their local modules at their own pace, but pipeline-template syncs land the new labels in `base.config` so new pipelines start on the new scheme by default.
-5. **Deprecation window**: bundled labels remain functional but emit a lint warning for two minor template releases. After that they are removed from `base.config` and become an unrecognised-label lint error.
+5. **Deprecation window**: bundled labels (other than `process_high_memory`) remain functional but emit a lint warning for two minor template releases. After that they are removed from `base.config` and become an unrecognised-label lint error.
 
 ### Default mapping (legacy -> axis)
 
@@ -118,10 +119,10 @@ Phased rollout coordinated across three repos:
 | `process_medium`      | `process_cpus_medium` | `process_mem_high`   | `process_time_medium` |
 | `process_high`        | `process_cpus_high`   | `process_mem_xhigh`  | `process_time_long`   |
 | `process_long`        | (unchanged)           | (unchanged)          | `process_time_long`   |
-| `process_high_memory` | (unchanged)           | `process_mem_xhigh`  | (unchanged)           |
+| `process_high_memory` | (unchanged)           | (kept, niche)        | (unchanged)           |
 | `process_low_memory`  | (unchanged)           | `process_mem_xlow`   | (unchanged)           |
 
-Each legacy memory value maps to a tier of the same size, except `process_high_memory` (200 GB), which maps to `process_mem_xhigh` (72 GB). Module maintainers should review the mapping during migration rather than mechanically applying it.
+Each legacy memory value maps to a tier of the same size, except `process_single` (6 GB, which is the `base.config` baseline and needs no label) and `process_high_memory` (200 GB). `process_high_memory` is not deprecated: it stays as a niche label above `process_mem_xhigh` until a further memory tier is warranted. Note that `process_mem_high` is 36 GB, whereas `process_high` carries 72 GB, so `process_high` maps to `process_mem_xhigh`. Module maintainers should review the mapping during migration rather than mechanically applying it.
 
 ## Documentation
 
